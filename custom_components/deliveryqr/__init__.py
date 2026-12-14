@@ -1,0 +1,56 @@
+"""Intégration DeliveryQR pour Home Assistant (préprod).
+
+Le foyer colle un QR DeliveryQR à son adresse ; le livreur scanne et lit les
+consignes sans compte. Cette intégration affiche dans HA le dernier scan et
+le statut du jour. Le scan reste un outil d'information : jamais une preuve
+de livraison (CGV DeliveryQR).
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import DeliveryQrApi, DeliveryQrAuthError, DeliveryQrApiError
+from .const import CONF_API_KEY, CONF_BASE_URL, DEFAULT_BASE_URL, DOMAIN, SCAN_INTERVAL_SECONDS
+
+PLATFORMS = ["sensor", "binary_sensor"]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    api = DeliveryQrApi(
+        entry.data[CONF_API_KEY],
+        entry.data.get(CONF_BASE_URL, DEFAULT_BASE_URL),
+        async_get_clientsession(hass),
+    )
+
+    async def _update() -> dict:
+        try:
+            status = await api.async_get_daily_status()
+            events = await api.async_get_scan_events(limit=50)
+        except DeliveryQrAuthError as err:
+            raise UpdateFailed(f"Clé révoquée: {err}") from err
+        except DeliveryQrApiError as err:
+            raise UpdateFailed(str(err)) from err
+        return {"daily_status": status, "events": events.get("events", [])}
+
+    coordinator = DataUpdateCoordinator(
+        hass,
+        hass.logger.getChild(DOMAIN),
+        name=DOMAIN,
+        update_method=_update,
+        update_interval=timedelta(seconds=SCAN_INTERVAL_SECONDS),
+    )
+    await coordinator.async_config_entry_first_refresh()
+
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"api": api, "coordinator": coordinator}
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

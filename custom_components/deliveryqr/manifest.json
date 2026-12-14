@@ -1,0 +1,11 @@
+{
+  "domain": "deliveryqr",
+  "name": "DeliveryQR",
+  "codeowners": ["@vincentcachera"],
+  "config_flow": true,
+  "documentation": "https://github.com/vincentcachera/deliveryqr-hacs",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/vincentcachera/deliveryqr-hacs/issues",
+  "version": "0.1.0"
+}

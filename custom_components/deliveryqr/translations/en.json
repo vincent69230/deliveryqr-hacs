@@ -1,0 +1,18 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "DeliveryQR",
+        "description": "Paste your DeliveryQR API key (scope ha:read), created in the DeliveryQR dashboard → API keys. Preprod: dqr_test_… key",
+        "data": {
+          "api_key": "API key",
+          "base_url": "API URL"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid or revoked key",
+      "cannot_connect": "Cannot connect"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "DeliveryQR",
+        "description": "Collez votre clé API DeliveryQR (scope ha:read), créée dans le dashboard DeliveryQR → Clés API. Préprod : clé dqr_test_…",
+        "data": {
+          "api_key": "Clé API",
+          "base_url": "URL de l'API"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Clé invalide ou révoquée",
+      "cannot_connect": "Connexion impossible"
+    }
+  }
+}
