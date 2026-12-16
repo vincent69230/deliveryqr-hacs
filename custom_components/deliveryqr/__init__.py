@@ -11,14 +11,28 @@ from __future__ import annotations
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import DeliveryQrApi, DeliveryQrAuthError, DeliveryQrApiError
 from .const import CONF_API_KEY, CONF_BASE_URL, DEFAULT_BASE_URL, DOMAIN, SCAN_INTERVAL_SECONDS
 
-PLATFORMS = ["sensor", "binary_sensor"]
+PLATFORMS = ["sensor", "binary_sensor", "select"]
+
+async def async_setup(hass: HomeAssistant) -> bool:
+    """Service deliveryqr.set_daily_status (scope ha:write requis côté clé)."""
+
+    async def _handle_set_daily_status(call: ServiceCall) -> None:
+        status = str(call.data.get("status", "")).strip().lower()
+        if status not in ("present", "absent"):
+            raise ValueError("status doit être present ou absent")
+        for data in hass.data.get(DOMAIN, {}).values():
+            await data["api"].async_set_daily_status(status)
+            await data["coordinator"].async_request_refresh()
+
+    hass.services.async_register(DOMAIN, "set_daily_status", _handle_set_daily_status)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
