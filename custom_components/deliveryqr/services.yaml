@@ -1,0 +1,13 @@
+set_daily_status:
+  name: Statut du jour
+  description: Écrit le statut du jour DeliveryQR depuis une automatisation (clé scope ha:write requise).
+  fields:
+    status:
+      name: Statut
+      description: present ou absent
+      required: true
+      selector:
+        select:
+          options:
+            - present
+            - absent
