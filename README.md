@@ -74,3 +74,16 @@ Authentication: `Authorization: Bearer dqr_test_…`. Keys are stored hashed (SH
 6. Le **binary_sensor « Scan récent (< 10 min) »** passe ON à chaque scan — utilisable dans une automatisation « le livreur vient d’arriver ».
 
 ⚠️ Préprod uniquement. Aucun secret dans les tickets, logs ou captures.
+
+
+---
+
+## Passation développeur : 21 décembre 2026
+
+- **Repère figé** : Branche `main` lue à `9a6a2d96d8d9cad7f90f54a4326f8286fd628ddd`. 1 branche et aucune PR au moment de l’inventaire. Dépôt public.
+- **État constaté** : Le manifest de custom_components/deliveryqr indique la version 0.1.0 et une intégration cloud_polling avec config_flow. Le dépôt public contient une branche main et aucune PR.
+- **Objectif final** : Fournir une intégration HACS fiable pour les événements de scan et le statut du jour, avec clés API scopées, webhooks signés et aucune exposition des consignes du foyer. L’objectif final inclut tests automatisés, validation Home Assistant/HACS, gestion de version et recette de bout en bout sur la préprod.
+- **Priorité immédiate P0** : **Revoir la sécurité de l’API et des webhooks**. Vérifier les périmètres d’autorisation, le stockage de clé, HMAC, rejeu, horodatage, limitation de débit et expurgation des journaux sur le code actuel et l’API cible.
+- **Guide de reprise** : [HANDOFF.md](HANDOFF.md), avec les priorités, les PR, les décisions à arbitrer et la fiche de chaque répertoire.
+
+> Section de passation ajoutée sans supprimer le contenu existant. Les états sont datés et distinguent le code sur `main`, l’environnement en ligne et les PR. Cette documentation ne valide ni les tests, ni les déploiements, ni une fusion.
