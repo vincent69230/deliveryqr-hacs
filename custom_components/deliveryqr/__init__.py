@@ -8,6 +8,7 @@ de livraison (CGV DeliveryQR).
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
@@ -16,9 +17,46 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import DeliveryQrApi, DeliveryQrAuthError, DeliveryQrApiError
-from .const import CONF_API_KEY, CONF_BASE_URL, DEFAULT_BASE_URL, DOMAIN, SCAN_INTERVAL_SECONDS
+from .const import (
+    CONF_API_KEY,
+    CONF_BASE_URL,
+    DEFAULT_BASE_URL,
+    DOMAIN,
+    HA_BUS_EVENT,
+    SCAN_INTERVAL_SECONDS,
+)
+from .webhook import extract_webhook_event, verify_webhook_signature
 
 PLATFORMS = ["sensor", "binary_sensor", "select"]
+
+
+async def async_handle_webhook(
+    hass: HomeAssistant,
+    secret: str,
+    headers: dict[str, str],
+    raw_body: bytes | str,
+) -> tuple[bool, str]:
+    """Vérifie un webhook DeliveryQR signé et publie deliveryqr_event sur le bus HA."""
+    ok, reason = verify_webhook_signature(headers, raw_body, secret)
+    if not ok:
+        return False, reason
+
+    text = raw_body.decode("utf-8") if isinstance(raw_body, bytes) else raw_body
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        return False, "invalid_json"
+
+    if not isinstance(payload, dict):
+        return False, "invalid_payload"
+
+    event_name = extract_webhook_event(headers, payload)
+    if event_name is None:
+        return False, "unknown_event"
+
+    hass.bus.async_fire(HA_BUS_EVENT, {**payload, "event": event_name})
+    return True, event_name
+
 
 async def async_setup(hass: HomeAssistant) -> bool:
     """Service deliveryqr.set_daily_status (scope ha:write requis côté clé)."""

@@ -1,0 +1,114 @@
+"""Tests unitaires stdlib pour les webhooks HMAC et constantes DeliveryQR HACS."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import importlib.util
+import sys
+import types
+import unittest
+from pathlib import Path
+
+COMPONENT_DIR = Path(__file__).resolve().parents[1] / "custom_components" / "deliveryqr"
+
+# Charge const.py et webhook.py sans dépendance Home Assistant.
+_pkg = types.ModuleType("deliveryqr")
+_pkg.__path__ = [str(COMPONENT_DIR)]
+sys.modules.setdefault("deliveryqr", _pkg)
+
+_const_spec = importlib.util.spec_from_file_location("deliveryqr.const", COMPONENT_DIR / "const.py")
+assert _const_spec and _const_spec.loader
+const = importlib.util.module_from_spec(_const_spec)
+sys.modules["deliveryqr.const"] = const
+_const_spec.loader.exec_module(const)
+
+_wh_spec = importlib.util.spec_from_file_location("deliveryqr.webhook", COMPONENT_DIR / "webhook.py")
+assert _wh_spec and _wh_spec.loader
+webhook = importlib.util.module_from_spec(_wh_spec)
+sys.modules["deliveryqr.webhook"] = webhook
+_wh_spec.loader.exec_module(webhook)
+
+
+def _sign(body: str, secret: str, ts: int) -> str:
+    digest = hmac.new(secret.encode("utf-8"), f"{ts}.{body}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"t={ts},v1={digest}"
+
+
+class WebhookVerificationTest(unittest.TestCase):
+    def test_valid_primary_and_legacy_headers(self) -> None:
+        secret = "super-secret"
+        body = '{"event":"qr.scan_succeeded","house_id":1}'
+        ts = 1_700_000_000
+        sig = _sign(body, secret, ts)
+
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.HEADER_SIGNATURE: sig}, body, secret, now=ts + 10),
+            (True, "ok"),
+        )
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.LEGACY_HEADER_SIGNATURE.lower(): sig}, body.encode("utf-8"), secret, now=ts - 10),
+            (True, "ok"),
+        )
+
+    def test_rejects_wrong_secret_tampered_body_and_malformed(self) -> None:
+        secret = "super-secret"
+        body = '{"event":"delivery.completed"}'
+        ts = 1_700_000_000
+        sig = _sign(body, secret, ts)
+
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.HEADER_SIGNATURE: sig}, body, "wrong-secret", now=ts),
+            (False, "invalid_signature"),
+        )
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.HEADER_SIGNATURE: sig}, body + " ", secret, now=ts),
+            (False, "invalid_signature"),
+        )
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.HEADER_SIGNATURE: "bad-header"}, body, secret, now=ts),
+            (False, "malformed_signature"),
+        )
+        self.assertEqual(
+            webhook.verify_webhook_signature({}, body, secret, now=ts),
+            (False, "missing_signature"),
+        )
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.HEADER_SIGNATURE: sig}, body, "", now=ts),
+            (False, "missing_secret"),
+        )
+
+    def test_rejects_replayed_or_future_timestamp(self) -> None:
+        secret = "super-secret"
+        body = '{"event":"signature.validated"}'
+        ts = 1_700_000_000
+        sig = _sign(body, secret, ts)
+
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.HEADER_SIGNATURE: sig}, body, secret, now=ts + 301),
+            (False, "timestamp_out_of_range"),
+        )
+        self.assertEqual(
+            webhook.verify_webhook_signature({const.HEADER_SIGNATURE: sig}, body, secret, now=ts - 301),
+            (False, "timestamp_out_of_range"),
+        )
+
+    def test_extract_webhook_event_canonical_and_fallback(self) -> None:
+        for ev in (
+            "qr.scan_succeeded",
+            "delivery.completed",
+            "delivery.message_sent",
+            "signature.requested",
+            "signature.validated",
+        ):
+            self.assertEqual(webhook.extract_webhook_event({const.HEADER_EVENT: ev}, {}), ev)
+            self.assertEqual(webhook.extract_webhook_event({const.LEGACY_HEADER_EVENT: ev}, {}), ev)
+            self.assertEqual(webhook.extract_webhook_event({}, {"event": ev}), ev)
+
+        self.assertIsNone(webhook.extract_webhook_event({const.HEADER_EVENT: "pin.failed"}, {}))
+        self.assertIsNone(webhook.extract_webhook_event({}, {"event": "unknown.event"}))
+        self.assertIsNone(webhook.extract_webhook_event({}, {}))
+
+
+if __name__ == "__main__":
+    unittest.main()
