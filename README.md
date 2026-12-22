@@ -4,6 +4,8 @@
 
 ## 🇫🇷 Français
 
+📘 **[Guide complet de paramétrage (installation HACS, clé API, webhooks HMAC, exemples YAML & dépannage)](docs/GUIDE-PARAMETRAGE.md)**
+
 DeliveryQR : un QR code physique collé à l'adresse du foyer. Le livreur scanne, lit les consignes en moins de 3 s **sans compte**, et le foyer est notifié. Cette intégration Home Assistant expose :
 
 - le **dernier scan** (date/heure) ;
@@ -82,7 +84,8 @@ DeliveryQR: a physical QR code at the household entrance. Couriers scan and read
 
 Headers: `X-DeliveryQR-Event` and `X-DeliveryQR-Signature: t=<unix>,v1=<hmac_sha256>` (legacy `X-DQR-Event` / `X-DQR-Signature` supported). Public `https://` URLs only (anti-SSRF enforced at registration and DNS resolution time). Replay tolerance: 5 minutes (`300 s`).
 
-### Tests
+### Tests & Simulation
 ```bash
-python3 -m unittest discover -s hacs/tests -v
+python3 -m unittest discover -s tests -v
+python3 scripts/simulate_scan_to_ha.py
 ```
