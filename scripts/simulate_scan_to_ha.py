@@ -64,11 +64,20 @@ class MockHomeAssistant:
     bus_events: list[tuple[str, dict]] = field(default_factory=list)
     scan_history: list[dict] = field(default_factory=list)
     daily_status: str = "present"
+    daily_message: str = ""
 
     def async_fire(self, event_type: str, event_data: dict) -> None:
         self.bus_events.append((event_type, event_data))
         if event_data.get("event") in ("qr.scan_succeeded", "delivery.completed"):
             self.scan_history.insert(0, {"action": event_data["event"], "at": event_data["at"]})
+
+    def set_daily_status(self, status: str) -> None:
+        if status not in ("present", "absent"):
+            raise ValueError("status doit être present ou absent")
+        self.daily_status = status
+
+    def set_daily_message(self, message: str, max_len: int = 60) -> None:
+        self.daily_message = message.strip()[:max_len]
 
     def receive_webhook(self, webhook_mod, const_mod, secret: str, headers: dict[str, str], raw_body: str, now: int) -> tuple[bool, str]:
         """Miroir exact de async_handle_webhook() dans __init__.py."""
@@ -99,6 +108,7 @@ class MockHomeAssistant:
             "binary_sensor.deliveryqr_scan_recent_10_min": "on" if self.scan_history else "off",
             "binary_sensor.deliveryqr_statut_du_jour_present": "on" if self.daily_status == "present" else "off",
             "select.deliveryqr_statut_du_jour": self.daily_status,
+            "text.deliveryqr_message_du_jour": self.daily_message,
         }
 
 
@@ -202,6 +212,10 @@ def main() -> int:
     print("\nÉvénements publiés sur le bus HA (`deliveryqr_event`) :", len(hass.bus_events))
     for idx, (ev_type, ev_data) in enumerate(hass.bus_events, 1):
         print(f"  {idx}. {ev_type} | event={ev_data['event']} | house_id={ev_data['house_id']}")
+
+    hass.set_daily_status("absent")
+    hass.set_daily_message("Parti tôt — merci de déposer au portail", const.MAX_CUSTOM_LABEL_LENGTH)
+    print("\n[OK] Service simulation: set_daily_status('absent') + set_daily_message(...)")
 
     print("\nÉtat final des entités HA :", json.dumps(hass.snapshot_entities(), ensure_ascii=False, indent=2))
     if failures:

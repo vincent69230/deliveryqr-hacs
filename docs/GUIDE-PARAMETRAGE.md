@@ -50,9 +50,11 @@ Ce guide explique étape par étape comment installer, configurer, simuler et d�
 3. Renseignez :
    - **Clé API** : votre clé `dqr_test_…`
    - **URL de l’API** : `https://test.delivery-qr.com` (préprod)
+   - **ID du webhook** *(optionnel, v0.3.0+)* : ex. `deliveryqr-foyer` — expose automatiquement l’URL `/api/webhook/deliveryqr-foyer`
+   - **Secret HMAC du webhook** *(optionnel, v0.3.0+)* : secret affiché une seule fois à la création du webhook dans DeliveryQR
 4. Validez. L’intégration teste automatiquement la clé via `GET /api/v1/ha/me`.
 
-### Entités créées automatiquement (polling toutes les 30 s)
+### Entités créées automatiquement (polling toutes les 30 s + rafraîchissement instantané sur webhook)
 
 | Entité | Type | Rôle |
 |---|---|---|
@@ -63,10 +65,12 @@ Ce guide explique étape par étape comment installer, configurer, simuler et d�
 | `Statut du jour (présent)` | `binary_sensor` | `on` si présent, `off` si absent |
 | `Scan récent (< 10 min)` | `binary_sensor` | `on` lorsqu’un scan a eu lieu il y a moins de 10 min |
 | `Statut du jour` | `select` | Permet de basculer `present` / `absent` *(requiert `ha:write`)* |
+| `Message du jour` | `text` | Modifie le message court visible au scan (max 60 car., vide = effacer, *requiert `ha:write`*) |
 
-### Service disponible
+### Services disponibles
 
 - **`deliveryqr.set_daily_status`** : change le statut du jour depuis une automatisation (`status: present` ou `status: absent`, requiert `ha:write`).
+- **`deliveryqr.set_daily_message`** : change le message court affiché au livreur (`message: "..."`, max 60 car., vide pour effacer, requiert `ha:write`).
 
 ---
 
@@ -93,9 +97,7 @@ Ce guide explique étape par étape comment installer, configurer, simuler et d�
 - **Calcul** : `HMAC-SHA256(secret, "<timestamp>.<raw_json_body>")`.
 - **Anti-rejeu** : tolérance maximale de **5 minutes** (`300 s`).
 
-> **Note technique v0.2.0 :** L’intégration fournit le moteur de vérification (`async_handle_webhook()` dans `custom_components/deliveryqr/__init__.py` et `verify_webhook_signature()` dans `webhook.py`), mais n’enregistre pas encore automatiquement de route `/api/webhook/<id>` dans le `config_flow`. En attendant la v0.3.0 :
-> - Le **polling toutes les 30 s** (`Scan récent (< 10 min)`, `Dernier scan`, compteurs) fonctionne nativement dès l’ajout de la clé API.
-> - Pour des notifications instantanées via webhook HA natif (`trigger: webhook`), vous pouvez déclencher une automatisation sur `qr.scan_succeeded`, ou appeler `async_handle_webhook()` si vous vérifiez la signature HMAC côté reverse-proxy / AppDaemon / Pyscript.
+> **Temps réel natif (v0.3.0+) :** Dès que `webhook_id` et `webhook_secret` sont renseignés dans la configuration de l’intégration, Home Assistant enregistre automatiquement la route `POST /api/webhook/<webhook_id>`, vérifie la signature HMAC-SHA256 et l’anti-rejeu 5 min, publie `deliveryqr_event` sur le bus HA et rafraîchit immédiatement les capteurs (`Dernier scan`, compteurs, `Scan récent (< 10 min)`).
 
 ---
 
@@ -160,7 +162,7 @@ action:
       message: "QR DeliveryQR validé pour le foyer #{{ trigger.event.data.house_id }}."
 ```
 
-### C. Mettre automatiquement le statut « absent » quand personne n’est à la maison
+### C. Passer « absent » + mettre à jour le message livreur automatiquement
 
 ```yaml
 alias: "DeliveryQR — Passer absent automatiquement"
@@ -172,6 +174,9 @@ action:
   - service: deliveryqr.set_daily_status
     data:
       status: absent
+  - service: deliveryqr.set_daily_message
+    data:
+      message: "Absent — merci de déposer au portail"
 ```
 
 ---

@@ -4,9 +4,14 @@ DOMAIN = "deliveryqr"
 
 CONF_API_KEY = "api_key"
 CONF_BASE_URL = "base_url"
+CONF_WEBHOOK_ID = "webhook_id"
+CONF_WEBHOOK_SECRET = "webhook_secret"
 
 DEFAULT_BASE_URL = "https://test.delivery-qr.com"
 SCAN_INTERVAL_SECONDS = 30
+
+MAX_DAILY_STATUS_LENGTH = 120
+MAX_CUSTOM_LABEL_LENGTH = 60
 
 HEADER_EVENT = "X-DeliveryQR-Event"
 HEADER_SIGNATURE = "X-DeliveryQR-Signature"

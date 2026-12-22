@@ -110,5 +110,22 @@ class WebhookVerificationTest(unittest.TestCase):
         self.assertIsNone(webhook.extract_webhook_event({}, {}))
 
 
+class IntegrationV030ContractTest(unittest.TestCase):
+    def test_constants_and_files(self) -> None:
+        self.assertEqual(const.CONF_WEBHOOK_ID, "webhook_id")
+        self.assertEqual(const.CONF_WEBHOOK_SECRET, "webhook_secret")
+        self.assertEqual(const.MAX_CUSTOM_LABEL_LENGTH, 60)
+        self.assertEqual(const.MAX_DAILY_STATUS_LENGTH, 120)
+
+        manifest = (COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8")
+        self.assertIn('"version": "0.3.0"', manifest)
+
+        services = (COMPONENT_DIR / "services.yaml").read_text(encoding="utf-8")
+        self.assertIn("set_daily_status:", services)
+        self.assertIn("set_daily_message:", services)
+
+        self.assertTrue((COMPONENT_DIR / "text.py").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
