@@ -77,6 +77,10 @@ class DeliveryQrApi:
         """Écrit le statut du jour (scope ha:write)."""
         return await self._post("/api/v1/ha/daily-status", {"daily_status": status})
 
+    async def async_set_daily_message(self, message: str) -> dict:
+        """Écrit le message court du jour affiché au livreur (max 60 car., scope ha:write)."""
+        return await self._post("/api/v1/ha/daily-status", {"custom_label": message.strip()[:60]})
+
     async def async_list_webhooks(self) -> dict:
         return await self._get("/api/v1/ha/webhooks")
 

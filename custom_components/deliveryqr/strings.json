@@ -3,16 +3,18 @@
     "step": {
       "user": {
         "title": "DeliveryQR",
-        "description": "Collez votre clé API DeliveryQR (scope ha:read), créée dans le dashboard DeliveryQR → Clés API. Préprod : clé dqr_test_…",
+        "description": "Paste your DeliveryQR API key (scope ha:read, plus ha:write to update daily status and message) created in Account & HA → API keys. For real-time push, also fill in the webhook ID and HMAC secret created in Account & HA → Home Automation.",
         "data": {
-          "api_key": "Clé API",
-          "base_url": "URL de l'API"
+          "api_key": "API key",
+          "base_url": "API base URL",
+          "webhook_id": "Webhook ID (optional, e.g. deliveryqr-home)",
+          "webhook_secret": "Webhook HMAC secret (optional)"
         }
       }
     },
     "error": {
-      "invalid_auth": "Clé invalide ou révoquée",
-      "cannot_connect": "Connexion impossible"
+      "invalid_auth": "Invalid or revoked API key",
+      "cannot_connect": "Unable to connect"
     }
   }
 }

@@ -7,20 +7,30 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import DeliveryQrApi, DeliveryQrAuthError, DeliveryQrApiError
-from .const import CONF_API_KEY, CONF_BASE_URL, DEFAULT_BASE_URL, DOMAIN
+from .api import DeliveryQrApi, DeliveryQrApiError, DeliveryQrAuthError
+from .const import (
+    CONF_API_KEY,
+    CONF_BASE_URL,
+    CONF_WEBHOOK_ID,
+    CONF_WEBHOOK_SECRET,
+    DEFAULT_BASE_URL,
+    DOMAIN,
+)
 
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_API_KEY): str,
         vol.Optional(CONF_BASE_URL, default=DEFAULT_BASE_URL): str,
+        vol.Optional(CONF_WEBHOOK_ID, default=""): str,
+        vol.Optional(CONF_WEBHOOK_SECRET, default=""): str,
     }
 )
 
 
 class DeliveryQrConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Flow de configuration : saisir la clé API DeliveryQR (scope ha:read)."""
+    """Flow de configuration : clé API DeliveryQR + webhook HMAC optionnel."""
 
     VERSION = 1
 
@@ -35,7 +45,7 @@ class DeliveryQrConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             api = DeliveryQrApi(
                 user_input[CONF_API_KEY].strip(),
                 user_input.get(CONF_BASE_URL, DEFAULT_BASE_URL),
-                self.hass.helpers.aiohttp_client.async_get_clientsession(),
+                async_get_clientsession(self.hass),
             )
             try:
                 me = await api.async_check()
@@ -50,7 +60,9 @@ class DeliveryQrConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     title=f"DeliveryQR ({me['key_prefix']}…)",
                     data={
                         CONF_API_KEY: user_input[CONF_API_KEY].strip(),
-                        CONF_BASE_URL: user_input.get(CONF_BASE_URL, DEFAULT_BASE_URL),
+                        CONF_BASE_URL: user_input.get(CONF_BASE_URL, DEFAULT_BASE_URL).strip(),
+                        CONF_WEBHOOK_ID: user_input.get(CONF_WEBHOOK_ID, "").strip(),
+                        CONF_WEBHOOK_SECRET: user_input.get(CONF_WEBHOOK_SECRET, "").strip(),
                     },
                 )
         return self.async_show_form(step_id="user", data_schema=STEP_USER_SCHEMA, errors=errors)

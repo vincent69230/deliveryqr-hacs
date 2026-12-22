@@ -11,3 +11,14 @@ set_daily_status:
           options:
             - present
             - absent
+
+set_daily_message:
+  name: Message du jour
+  description: Modifie le message court affiché au livreur sur la page de scan (max 60 caractères, vide pour effacer, scope ha:write requis).
+  fields:
+    message:
+      name: Message
+      description: Texte court visible au scan (ex. "Sonner 2 fois", "Parti tôt"). Laisser vide pour effacer.
+      required: true
+      selector:
+        text:
