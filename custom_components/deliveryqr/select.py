@@ -1,4 +1,4 @@
-"""Select DeliveryQR : statut du jour réglable depuis HA (scope ha:write)."""
+"""Select DeliveryQR : modification du statut du jour depuis Home Assistant."""
 
 from __future__ import annotations
 
@@ -33,7 +33,14 @@ class DailyStatusSelect(CoordinatorEntity, SelectEntity):
 
     @property
     def current_option(self) -> str:
-        status = ((self.coordinator.data.get("daily_status") or {}).get("daily_status") or "").strip().lower()
+        payload = self.coordinator.data.get("daily_status") or {}
+        code = str(payload.get("code") or "").strip().lower()
+        if code == STATUS_PRESENT:
+            return STATUS_PRESENT
+        if code == STATUS_ABSENT:
+            return STATUS_ABSENT
+
+        status = str(payload.get("daily_status") or "").strip().lower()
         if not status or any(m in status for m in ABSENT_MARKERS):
             return STATUS_ABSENT
         return STATUS_PRESENT

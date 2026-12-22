@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Simulation locale de bout en bout : scan DeliveryQR réussi → remontée dans Home Assistant.
-
-Ce script n'exige ni compte externe, ni serveur Home Assistant, ni secret réel.
-Il utilise uniquement la bibliothèque standard Python et les vrais modules
-`custom_components/deliveryqr/const.py` et `webhook.py` du dépôt.
-
-Usage :
-    python3 scripts/simulate_scan_to_ha.py
-"""
+"""Simulation locale de bout en bout : DeliveryQR ↔ Home Assistant (2 événements + 2 contrôles)."""
 
 from __future__ import annotations
 
@@ -27,7 +19,6 @@ COMPONENT_DIR = ROOT / "custom_components" / "deliveryqr"
 
 
 def _load_component_modules():
-    """Charge const.py et webhook.py sans installer Home Assistant."""
     pkg = types.ModuleType("deliveryqr")
     pkg.__path__ = [str(COMPONENT_DIR)]
     sys.modules.setdefault("deliveryqr", pkg)
@@ -48,7 +39,6 @@ def _load_component_modules():
 
 
 def sign_deliveryqr_payload(raw_body: str, secret: str, timestamp: int) -> str:
-    """Reproduit exactement la signature HMAC-SHA256 de HaWebhookDispatcher.php."""
     digest = hmac.new(
         secret.encode("utf-8"),
         f"{timestamp}.{raw_body}".encode("utf-8"),
@@ -59,28 +49,30 @@ def sign_deliveryqr_payload(raw_body: str, secret: str, timestamp: int) -> str:
 
 @dataclass
 class MockHomeAssistant:
-    """Simule le bus d'événements HA et les entités exposées par DeliveryQR."""
-
     bus_events: list[tuple[str, dict]] = field(default_factory=list)
-    scan_history: list[dict] = field(default_factory=list)
     daily_status: str = "present"
-    daily_message: str = ""
+    consigne_message: str = ""
 
     def async_fire(self, event_type: str, event_data: dict) -> None:
         self.bus_events.append((event_type, event_data))
-        if event_data.get("event") in ("qr.scan_succeeded", "delivery.completed"):
-            self.scan_history.insert(0, {"action": event_data["event"], "at": event_data["at"]})
 
     def set_daily_status(self, status: str) -> None:
         if status not in ("present", "absent"):
             raise ValueError("status doit être present ou absent")
         self.daily_status = status
 
-    def set_daily_message(self, message: str, max_len: int = 60) -> None:
-        self.daily_message = message.strip()[:max_len]
+    def set_consigne_message(self, message: str, max_len: int = 200) -> None:
+        self.consigne_message = str(message)[:max_len]
 
-    def receive_webhook(self, webhook_mod, const_mod, secret: str, headers: dict[str, str], raw_body: str, now: int) -> tuple[bool, str]:
-        """Miroir exact de async_handle_webhook() dans __init__.py."""
+    def receive_webhook(
+        self,
+        webhook_mod,
+        const_mod,
+        secret: str,
+        headers: dict[str, str],
+        raw_body: str,
+        now: int,
+    ) -> tuple[bool, str]:
         ok, reason = webhook_mod.verify_webhook_signature(headers, raw_body, secret, now=now)
         if not ok:
             return False, reason
@@ -101,14 +93,9 @@ class MockHomeAssistant:
         return True, event_name
 
     def snapshot_entities(self) -> dict[str, object]:
-        last_scan = self.scan_history[0]["at"] if self.scan_history else None
         return {
-            "sensor.deliveryqr_dernier_scan": last_scan,
-            "sensor.deliveryqr_scans_day_1_j": len(self.scan_history),
-            "binary_sensor.deliveryqr_scan_recent_10_min": "on" if self.scan_history else "off",
-            "binary_sensor.deliveryqr_statut_du_jour_present": "on" if self.daily_status == "present" else "off",
             "select.deliveryqr_statut_du_jour": self.daily_status,
-            "text.deliveryqr_message_du_jour": self.daily_message,
+            "text.deliveryqr_message_de_consigne": self.consigne_message,
         }
 
 
@@ -119,13 +106,12 @@ def main() -> int:
     now_iso = datetime.fromtimestamp(now, tz=timezone.utc).isoformat()
     hass = MockHomeAssistant()
 
-    print("=== Simulation DeliveryQR → Home Assistant ===\n")
+    print("=== Simulation DeliveryQR ↔ Home Assistant (v0.4.0) ===\n")
     print("État initial des entités HA :", json.dumps(hass.snapshot_entities(), ensure_ascii=False))
 
-    # 1. Scan réussi (payload identique à HaWebhookDispatcher::dispatchEvent)
     scenarios = [
         (
-            "Scan QR réussi (accès validé)",
+            "Scan QR réussi (Scan)",
             "qr.scan_succeeded",
             {"event": "qr.scan_succeeded", "house_id": 42, "at": now_iso, "source": "simulation"},
             now,
@@ -133,38 +119,21 @@ def main() -> int:
             None,
         ),
         (
-            "Colis déposé",
+            "Dépôt confirmé (Colis OK)",
             "delivery.completed",
-            {"event": "delivery.completed", "house_id": 42, "action": "delivered", "at": now_iso},
+            {"event": "delivery.completed", "house_id": 42, "action": "deposited", "at": now_iso},
             now,
             secret,
             None,
         ),
         (
-            "Message livreur",
-            "delivery.message_sent",
-            {"event": "delivery.message_sent", "house_id": 42, "action": "message_sent", "at": now_iso},
-            now,
-            secret,
-            None,
-        ),
-        (
-            "Signature demandée",
-            "signature.requested",
-            {"event": "signature.requested", "house_id": 42, "at": now_iso},
-            now,
-            secret,
-            None,
-        ),
-        (
-            "Signature validée",
+            "REJET attendu : ancien événement hors périmètre (signature.validated)",
             "signature.validated",
             {"event": "signature.validated", "house_id": 42, "at": now_iso},
             now,
             secret,
             None,
         ),
-        # Cas de rejet attendus
         (
             "REJET attendu : PIN erroné (pin.failed)",
             "pin.failed",
@@ -209,20 +178,16 @@ def main() -> int:
             failures += 1
         print(f"[{status_tag}] {label} -> accepted={ok}, detail={result}")
 
-    print("\nÉvénements publiés sur le bus HA (`deliveryqr_event`) :", len(hass.bus_events))
-    for idx, (ev_type, ev_data) in enumerate(hass.bus_events, 1):
-        print(f"  {idx}. {ev_type} | event={ev_data['event']} | house_id={ev_data['house_id']}")
-
     hass.set_daily_status("absent")
-    hass.set_daily_message("Parti tôt — merci de déposer au portail", const.MAX_CUSTOM_LABEL_LENGTH)
-    print("\n[OK] Service simulation: set_daily_status('absent') + set_daily_message(...)")
+    hass.set_consigne_message("Bonjour,\nMerci de déposer le colis sous le porche.", const.MAX_CONSIGNE_LENGTH)
+    print("\n[OK] Actions pilotables : set_daily_status('absent') + set_consigne_message(...)")
+    print("État final des entités HA :", json.dumps(hass.snapshot_entities(), ensure_ascii=False, indent=2))
 
-    print("\nÉtat final des entités HA :", json.dumps(hass.snapshot_entities(), ensure_ascii=False, indent=2))
-    if failures:
+    if failures or len(hass.bus_events) != 2:
         print(f"\nÉCHEC : {failures} scénario(s) inattendu(s).")
         return 1
 
-    print("\nSuccès : tous les scénarios de simulation et de sécurité sont conformes.")
+    print("\nSuccès : les 2 événements (Scan, Colis OK) et les 2 contrôles (Statut, Consigne) sont conformes.")
     return 0
 
 

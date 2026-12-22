@@ -1,12 +1,7 @@
-"""Intégration DeliveryQR pour Home Assistant (v0.3.0).
+"""Intégration DeliveryQR pour Home Assistant (v0.4.0 — périmètre épuré).
 
-Le foyer colle un QR DeliveryQR à son adresse ; le livreur scanne et lit les
-consignes sans compte. Cette intégration expose dans HA :
-- les scans réussis (polling 30 s + webhook HTTPS signé HMAC-SHA256 natif) ;
-- le statut du jour (present / absent via select et service) ;
-- le message court du jour affiché au livreur (text et service).
-
-Le scan reste un outil d'information : jamais une preuve de livraison (CGV DeliveryQR).
+- Événements envoyés par DeliveryQR vers HA : Scan (qr.scan_succeeded) et Colis OK (delivery.completed).
+- Actions pilotables depuis HA vers DeliveryQR : modification du statut et modification du message de consigne.
 """
 
 from __future__ import annotations
@@ -31,13 +26,13 @@ from .const import (
     DEFAULT_BASE_URL,
     DOMAIN,
     HA_BUS_EVENT,
-    MAX_CUSTOM_LABEL_LENGTH,
+    MAX_CONSIGNE_LENGTH,
     SCAN_INTERVAL_SECONDS,
 )
 from .webhook import extract_webhook_event, verify_webhook_signature
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = ["sensor", "binary_sensor", "select", "text"]
+PLATFORMS = ["select", "text"]
 
 
 async def async_handle_webhook(
@@ -46,7 +41,7 @@ async def async_handle_webhook(
     headers: dict[str, str],
     raw_body: bytes | str,
 ) -> tuple[bool, str]:
-    """Vérifie un webhook DeliveryQR signé et publie deliveryqr_event sur le bus HA."""
+    """Vérifie un webhook DeliveryQR signé (Scan ou Colis OK) et publie deliveryqr_event sur le bus HA."""
     ok, reason = verify_webhook_signature(headers, raw_body, secret)
     if not ok:
         return False, reason
@@ -68,8 +63,8 @@ async def async_handle_webhook(
     return True, event_name
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Enregistre les services deliveryqr.set_daily_status et set_daily_message."""
+async def async_setup(hass: HomeAssistant, config: dict | None = None) -> bool:
+    """Enregistre uniquement les 2 services pilotables : statut et message de consigne."""
 
     async def _handle_set_daily_status(call: ServiceCall) -> None:
         status = str(call.data.get("status", "")).strip().lower()
@@ -79,14 +74,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             await data["api"].async_set_daily_status(status)
             await data["coordinator"].async_request_refresh()
 
-    async def _handle_set_daily_message(call: ServiceCall) -> None:
-        message = str(call.data.get("message", "")).strip()[:MAX_CUSTOM_LABEL_LENGTH]
+    async def _handle_set_consigne_message(call: ServiceCall) -> None:
+        if "message" not in call.data:
+            raise ValueError("message requis")
+        message = str(call.data.get("message") or "")[:MAX_CONSIGNE_LENGTH]
         for data in hass.data.get(DOMAIN, {}).values():
-            await data["api"].async_set_daily_message(message)
+            await data["api"].async_set_consigne(message)
             await data["coordinator"].async_request_refresh()
 
     hass.services.async_register(DOMAIN, "set_daily_status", _handle_set_daily_status)
-    hass.services.async_register(DOMAIN, "set_daily_message", _handle_set_daily_message)
+    hass.services.async_register(DOMAIN, "set_consigne_message", _handle_set_consigne_message)
     return True
 
 
@@ -100,12 +97,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def _update() -> dict:
         try:
             status = await api.async_get_daily_status()
-            events = await api.async_get_scan_events(limit=50)
+            consigne = await api.async_get_consigne()
         except DeliveryQrAuthError as err:
-            raise UpdateFailed(f"Clé révoquée: {err}") from err
+            raise UpdateFailed(f"Jeton révoqué: {err}") from err
         except DeliveryQrApiError as err:
             raise UpdateFailed(str(err)) from err
-        return {"daily_status": status, "events": events.get("events", [])}
+        return {"daily_status": status, "consigne": consigne}
 
     coordinator = DataUpdateCoordinator(
         hass,
@@ -125,8 +122,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ok, detail = await async_handle_webhook(hass_obj, webhook_secret, headers, raw_body)
             if not ok:
                 _LOGGER.warning("Webhook DeliveryQR refusé (%s)", detail)
-                status = 401 if detail in ("missing_signature", "malformed_signature", "invalid_signature", "timestamp_out_of_range") else 400
-                return web.json_response({"ok": False, "error": detail}, status=status)
+                code = 401 if detail in ("missing_signature", "malformed_signature", "invalid_signature", "timestamp_out_of_range") else 400
+                return web.json_response({"ok": False, "error": detail}, status=code)
             await coordinator.async_request_refresh()
             return web.json_response({"ok": True, "event": detail})
 

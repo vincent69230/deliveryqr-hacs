@@ -2,5 +2,5 @@
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-# Réexporté pour sensor.py / binary_sensor.py
+# Réexporté pour select.py / text.py
 DeliveryQrCoordinator = DataUpdateCoordinator

@@ -3,17 +3,17 @@
     "step": {
       "user": {
         "title": "DeliveryQR",
-        "description": "Collez votre clé API DeliveryQR (scope ha:read, et ha:write pour modifier le statut et le message) créée dans Compte & HA → Clés API. Pour le temps réel, renseignez aussi l'identifiant et le secret HMAC du webhook créé dans Compte & HA → Domotique.",
+        "description": "Collez votre jeton de connexion Home Assistant généré dans Compte & Domotique → Home Assistant. Pour recevoir les événements Scan et Colis OK en direct, renseignez aussi l'ID et le secret HMAC du webhook.",
         "data": {
-          "api_key": "Clé API",
-          "base_url": "URL de l'API",
+          "api_key": "Jeton de connexion Home Assistant",
+          "base_url": "URL du service DeliveryQR",
           "webhook_id": "ID du webhook (optionnel, ex. deliveryqr-foyer)",
           "webhook_secret": "Secret HMAC du webhook (optionnel)"
         }
       }
     },
     "error": {
-      "invalid_auth": "Clé invalide ou révoquée",
+      "invalid_auth": "Jeton de connexion invalide ou révoqué",
       "cannot_connect": "Connexion impossible"
     }
   }

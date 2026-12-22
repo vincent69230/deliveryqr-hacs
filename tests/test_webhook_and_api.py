@@ -1,7 +1,8 @@
-"""Tests unitaires stdlib pour les webhooks HMAC et constantes DeliveryQR HACS."""
+"""Tests unitaires stdlib pour le périmètre épuré DeliveryQR HACS v0.4.0 (2 événements + 2 contrôles)."""
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import hmac
 import importlib.util
@@ -35,7 +36,35 @@ def _sign(body: str, secret: str, ts: int) -> str:
     return f"t={ts},v1={digest}"
 
 
-class WebhookVerificationTest(unittest.TestCase):
+class WebhookAndScopeTest(unittest.TestCase):
+    def test_strict_two_events_scope(self) -> None:
+        self.assertEqual(const.WEBHOOK_EVENTS, ("qr.scan_succeeded", "delivery.completed"))
+        self.assertEqual(const.CONF_WEBHOOK_ID, "webhook_id")
+        self.assertEqual(const.CONF_WEBHOOK_SECRET, "webhook_secret")
+        self.assertEqual(const.MAX_CONSIGNE_LENGTH, 200)
+
+    def test_strict_two_controls_platforms_and_no_legacy_sensors(self) -> None:
+        self.assertFalse((COMPONENT_DIR / "sensor.py").exists())
+        self.assertFalse((COMPONENT_DIR / "binary_sensor.py").exists())
+        self.assertTrue((COMPONENT_DIR / "select.py").exists())
+        self.assertTrue((COMPONENT_DIR / "text.py").exists())
+
+        manifest = (COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8")
+        self.assertIn('"version": "0.4.0"', manifest)
+
+        services = (COMPONENT_DIR / "services.yaml").read_text(encoding="utf-8")
+        self.assertIn("set_daily_status:", services)
+        self.assertIn("set_consigne_message:", services)
+
+        init_tree = ast.parse((COMPONENT_DIR / "__init__.py").read_text(encoding="utf-8"))
+        platforms = None
+        for node in init_tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "PLATFORMS":
+                        platforms = ast.literal_eval(node.value)
+        self.assertEqual(platforms, ["select", "text"])
+
     def test_valid_primary_and_legacy_headers(self) -> None:
         secret = "super-secret"
         body = '{"event":"qr.scan_succeeded","house_id":1}'
@@ -47,7 +76,12 @@ class WebhookVerificationTest(unittest.TestCase):
             (True, "ok"),
         )
         self.assertEqual(
-            webhook.verify_webhook_signature({const.LEGACY_HEADER_SIGNATURE.lower(): sig}, body.encode("utf-8"), secret, now=ts - 10),
+            webhook.verify_webhook_signature(
+                {const.LEGACY_HEADER_SIGNATURE.lower(): sig},
+                body.encode("utf-8"),
+                secret,
+                now=ts - 10,
+            ),
             (True, "ok"),
         )
 
@@ -80,7 +114,7 @@ class WebhookVerificationTest(unittest.TestCase):
 
     def test_rejects_replayed_or_future_timestamp(self) -> None:
         secret = "super-secret"
-        body = '{"event":"signature.validated"}'
+        body = '{"event":"delivery.completed"}'
         ts = 1_700_000_000
         sig = _sign(body, secret, ts)
 
@@ -93,38 +127,23 @@ class WebhookVerificationTest(unittest.TestCase):
             (False, "timestamp_out_of_range"),
         )
 
-    def test_extract_webhook_event_canonical_and_fallback(self) -> None:
-        for ev in (
-            "qr.scan_succeeded",
-            "delivery.completed",
-            "delivery.message_sent",
-            "signature.requested",
-            "signature.validated",
-        ):
+    def test_extract_webhook_event_accepts_only_scan_and_colis_ok(self) -> None:
+        for ev in ("qr.scan_succeeded", "delivery.completed"):
             self.assertEqual(webhook.extract_webhook_event({const.HEADER_EVENT: ev}, {}), ev)
             self.assertEqual(webhook.extract_webhook_event({const.LEGACY_HEADER_EVENT: ev}, {}), ev)
             self.assertEqual(webhook.extract_webhook_event({}, {"event": ev}), ev)
 
-        self.assertIsNone(webhook.extract_webhook_event({const.HEADER_EVENT: "pin.failed"}, {}))
-        self.assertIsNone(webhook.extract_webhook_event({}, {"event": "unknown.event"}))
+        for removed in (
+            "delivery.message_sent",
+            "signature.requested",
+            "signature.validated",
+            "pin.failed",
+            "unknown.event",
+        ):
+            self.assertIsNone(webhook.extract_webhook_event({const.HEADER_EVENT: removed}, {}))
+            self.assertIsNone(webhook.extract_webhook_event({}, {"event": removed}))
+
         self.assertIsNone(webhook.extract_webhook_event({}, {}))
-
-
-class IntegrationV030ContractTest(unittest.TestCase):
-    def test_constants_and_files(self) -> None:
-        self.assertEqual(const.CONF_WEBHOOK_ID, "webhook_id")
-        self.assertEqual(const.CONF_WEBHOOK_SECRET, "webhook_secret")
-        self.assertEqual(const.MAX_CUSTOM_LABEL_LENGTH, 60)
-        self.assertEqual(const.MAX_DAILY_STATUS_LENGTH, 120)
-
-        manifest = (COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8")
-        self.assertIn('"version": "0.3.0"', manifest)
-
-        services = (COMPONENT_DIR / "services.yaml").read_text(encoding="utf-8")
-        self.assertIn("set_daily_status:", services)
-        self.assertIn("set_daily_message:", services)
-
-        self.assertTrue((COMPONENT_DIR / "text.py").is_file())
 
 
 if __name__ == "__main__":
