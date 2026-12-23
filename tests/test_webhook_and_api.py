@@ -51,7 +51,7 @@ class WebhookAndSingleKeyScopeTest(unittest.TestCase):
         self.assertTrue((COMPONENT_DIR / "event.py").exists())
 
         manifest = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.5.0")
+        self.assertEqual(manifest["version"], "0.5.1")
 
         # Vérifie que le formulaire de connexion ne demande qu'un seul champ : api_key.
         strings = json.loads((COMPONENT_DIR / "strings.json").read_text(encoding="utf-8"))
