@@ -1,4 +1,10 @@
+<p align="left">
+  <img src="images/dq-brand-icon.svg" alt="Logo DeliveryQR" width="48" height="48" align="left" hspace="12">
+</p>
+
 # Tutoriel détaillé — Connecter DeliveryQR à Home Assistant
+
+<br clear="left"/>
 
 Ce guide pas-à-pas accompagne tout utilisateur Home Assistant — même débutant — pour relier sa plaque **DeliveryQR** en **3 étapes simples avec une seule clé**, sans configuration réseau complexe.
 

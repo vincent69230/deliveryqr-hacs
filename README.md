@@ -1,4 +1,10 @@
+<p align="left">
+  <img src="https://raw.githubusercontent.com/vincent69230/deliveryqr-hacs/main/custom_components/deliveryqr/brand/icon@2x.png" alt="Logo DeliveryQR" width="56" height="56" align="left" hspace="12">
+</p>
+
 # DeliveryQR pour Home Assistant (HACS) — Tutoriel pas-à-pas
+
+<br clear="left"/>
 
 <p align="left">
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=vincent69230&repository=deliveryqr-hacs&category=integration">
