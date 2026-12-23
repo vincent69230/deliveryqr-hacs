@@ -3,18 +3,18 @@
     "step": {
       "user": {
         "title": "DeliveryQR",
-        "description": "Collez votre jeton de connexion Home Assistant généré dans Compte & Domotique → Home Assistant. Pour recevoir les événements Scan et Colis OK en direct, renseignez aussi l'ID et le secret HMAC du webhook.",
+        "description": "Collez simplement la clé générée dans votre espace DeliveryQR (Compte & Domotique → Home Assistant).",
         "data": {
-          "api_key": "Jeton de connexion Home Assistant",
-          "base_url": "URL du service DeliveryQR",
-          "webhook_id": "ID du webhook (optionnel, ex. deliveryqr-foyer)",
-          "webhook_secret": "Secret HMAC du webhook (optionnel)"
+          "api_key": "Clé Home Assistant"
         }
       }
     },
     "error": {
-      "invalid_auth": "Jeton de connexion invalide ou révoqué",
-      "cannot_connect": "Connexion impossible"
+      "invalid_auth": "Clé invalide ou désactivée",
+      "cannot_connect": "Impossible de joindre DeliveryQR"
+    },
+    "abort": {
+      "already_configured": "Ce compte DeliveryQR est déjà connecté"
     }
   }
 }

@@ -1,93 +1,29 @@
 # DeliveryQR — Intégration Home Assistant (HACS)
 
-🇫🇷 **Français d'abord, English below.**
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=vincent69230&repository=deliveryqr-hacs&category=integration)
 
-## 🇫🇷 Français
+## Connexion en 3 clics (une seule clé)
 
-DeliveryQR est une plaque extérieure sans contact (NFC) + QR code. Le livreur ouvre la consigne en une seconde sans application, récupère l'attestation pré-signée électroniquement en Image HD si besoin et confirme le dépôt en un geste.
+Aucun webhook à configurer, aucune redirection de port ni abonnement Nabu Casa requis :
 
-Cette intégration Home Assistant (HACS) couvre un périmètre volontairement simple et fiable (**2 événements + 2 actions**) :
+1. **Installer dans HACS** : cliquez sur le bouton ci-dessus (ou ajoutez `https://github.com/vincent69230/deliveryqr-hacs` dans HACS → *Intégrations*), téléchargez **DeliveryQR** puis redémarrez Home Assistant.
+2. **Copier votre clé** : dans votre espace DeliveryQR (**Compte & Domotique → Home Assistant**), cliquez sur **Générer ma clé Home Assistant**.
+3. **Coller la clé dans Home Assistant** : allez dans **Paramètres → Appareils et services → Ajouter une intégration → DeliveryQR** et collez votre clé. C'est terminé.
 
-### 1. Événements envoyés par DeliveryQR vers Home Assistant (webhook HTTPS signé)
+## Ce qui apparaît automatiquement dans votre appareil DeliveryQR
 
-| Événement | Nom technique | Déclenchement |
-|---|---|---|
-| **Scan** | `qr.scan_succeeded` | QR scanné ou lecture NFC autorisée (immédiatement si pas de code PIN, ou **uniquement après saisie d'un code PIN valide**) |
-| **Colis OK** | `delivery.completed` | Dépôt confirmé par le livreur |
+- **Statut du jour** (`select` : `present` / `absent`) — basculez automatiquement entre *Présent* et *Absent* quand vous quittez ou rentrez à la maison ;
+- **Message de consigne** (`text`, 200 caractères max) — adaptez la consigne affichée au livreur ;
+- **Passage livreur** (`event` : `scan` / `colis_ok`, ainsi que `deliveryqr_event` sur le bus) — déclenchez vos automatisations dès qu'un livreur scanne votre plaque ou confirme le dépôt du colis.
 
-Chaque webhook reçu et vérifié (signature `HMAC-SHA256`, tolérance anti-rejeu de 5 minutes) publie un événement `deliveryqr_event` sur le bus Home Assistant.
-
-### 2. Actions pilotables depuis Home Assistant vers DeliveryQR
-
-À l'aide de votre **Jeton de connexion Home Assistant** (créé dans *Compte & Domotique → Home Assistant*) :
-
-- **Modification du statut** : entité `select` **Statut du jour** (`present` / `absent`) et service `deliveryqr.set_daily_status` ;
-- **Modification du message de consigne** : entité `text` **Message de consigne** (200 caractères max, retours à la ligne conservés) et service `deliveryqr.set_consigne_message`.
-
-### Sécurité des webhooks
-- **En-têtes :** `X-DeliveryQR-Event` et `X-DeliveryQR-Signature: t=<unix>,v1=<hmac_sha256>` (compatibilité `X-DQR-Event` / `X-DQR-Signature`).
-- **URL HTTPS publique obligatoire (anti-SSRF) :** Nabu Casa, Cloudflare Tunnel, DuckDNS + TLS ou domaine HTTPS public. Les adresses IP privées/locales et HTTP en clair sont refusés.
-
-### Exemple d'automatisation Home Assistant (YAML)
-
-```yaml
-alias: "DeliveryQR — Allumer l'entrée au scan et notifier au dépôt"
-triggers:
-  - trigger: event
-    event_type: deliveryqr_event
-    event_data:
-      event: qr.scan_succeeded
-    id: scan
-  - trigger: event
-    event_type: deliveryqr_event
-    event_data:
-      event: delivery.completed
-    id: colis_ok
-actions:
-  - choose:
-      - conditions:
-          - condition: trigger
-            id: scan
-        sequence:
-          - action: light.turn_on
-            target:
-              entity_id: light.porche_entree
-      - conditions:
-          - condition: trigger
-            id: colis_ok
-        sequence:
-          - action: notify.mobile_app_telephone
-            data:
-              title: "Colis déposé"
-              message: "Dépôt confirmé via DeliveryQR."
-```
-
-### API REST v1 utilisée
-| Méthode | Route | Scope | Rôle |
-|---|---|---|---|
-| `GET` | `/api/v1/ha/me` | `ha:read` | Vérification du jeton de connexion Home Assistant |
-| `GET` / `POST` | `/api/v1/ha/daily-status` | `ha:read` / `ha:write` | Lecture et modification du statut (`present` / `absent`) |
-| `GET` / `POST` | `/api/v1/ha/consigne` | `ha:read` / `ha:write` | Lecture et modification du message de consigne |
+> **Fonctionne partout :** sur un Home Assistant local (`192.168.x.x`) sans accès externe grâce à la synchronisation directe, et en push instantané automatique dès qu'une adresse HTTPS externe (Nabu Casa / domaine personnel) est détectée par Home Assistant.
 
 ---
 
-## 🇬🇧 English
+## English — 3-click setup (single key)
 
-DeliveryQR is an outdoor contactless (NFC) + QR plate. Couriers open delivery instructions in one second without installing any app, retrieve the pre-signed HD Image release when needed, and confirm parcel drop-off in one tap.
+1. Install **DeliveryQR** via **HACS** (`https://github.com/vincent69230/deliveryqr-hacs`) and restart Home Assistant.
+2. Generate and copy your **Home Assistant key** in DeliveryQR (**Account & Smart Home → Home Assistant**).
+3. In Home Assistant (**Settings → Devices & Services → Add Integration → DeliveryQR**), paste your key. Done!
 
-This Home Assistant (HACS) integration exposes a streamlined **2 events + 2 controls** scope:
-
-### 1. Events pushed from DeliveryQR to Home Assistant
-- **Scan** (`qr.scan_succeeded`) — fired strictly after validated access (immediately if no PIN, or after a valid PIN).
-- **Parcel OK** (`delivery.completed`) — fired when the courier confirms parcel drop-off.
-
-### 2. Controls from Home Assistant to DeliveryQR
-Using your **Home Assistant connection token** (*Account & Smart Home → Home Assistant*):
-- **Daily status** (`select` entity `present` / `absent` + `deliveryqr.set_daily_status` service)
-- **Delivery instructions message** (`text` entity up to 200 chars + `deliveryqr.set_consigne_message` service)
-
-### Tests
-```bash
-python3 -m unittest discover -s tests -v
-python3 scripts/simulate_scan_to_ha.py
-```
+Automatically exposes **Daily status** (`present` / `absent`), **Delivery instructions** (`text`), and **Courier activity** (`scan` / `colis_ok`), working out-of-the-box even on local-only Home Assistant instances without Nabu Casa or port forwarding.

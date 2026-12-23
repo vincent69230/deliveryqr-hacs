@@ -1,4 +1,4 @@
-"""Tests unitaires stdlib pour le périmètre épuré DeliveryQR HACS v0.4.0 (2 événements + 2 contrôles)."""
+"""Tests unitaires stdlib pour DeliveryQR HACS v0.5.0 (connexion simplifiée par clé unique)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import ast
 import hashlib
 import hmac
 import importlib.util
+import json
 import sys
 import types
 import unittest
@@ -36,21 +37,28 @@ def _sign(body: str, secret: str, ts: int) -> str:
     return f"t={ts},v1={digest}"
 
 
-class WebhookAndScopeTest(unittest.TestCase):
+class WebhookAndSingleKeyScopeTest(unittest.TestCase):
     def test_strict_two_events_scope(self) -> None:
         self.assertEqual(const.WEBHOOK_EVENTS, ("qr.scan_succeeded", "delivery.completed"))
-        self.assertEqual(const.CONF_WEBHOOK_ID, "webhook_id")
-        self.assertEqual(const.CONF_WEBHOOK_SECRET, "webhook_secret")
         self.assertEqual(const.MAX_CONSIGNE_LENGTH, 200)
+        self.assertEqual(const.SCAN_INTERVAL_SECONDS, 15)
 
-    def test_strict_two_controls_platforms_and_no_legacy_sensors(self) -> None:
+    def test_single_key_config_flow_and_clean_platforms(self) -> None:
         self.assertFalse((COMPONENT_DIR / "sensor.py").exists())
         self.assertFalse((COMPONENT_DIR / "binary_sensor.py").exists())
         self.assertTrue((COMPONENT_DIR / "select.py").exists())
         self.assertTrue((COMPONENT_DIR / "text.py").exists())
+        self.assertTrue((COMPONENT_DIR / "event.py").exists())
 
-        manifest = (COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8")
-        self.assertIn('"version": "0.4.0"', manifest)
+        manifest = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], "0.5.0")
+
+        # Vérifie que le formulaire de connexion ne demande qu'un seul champ : api_key.
+        strings = json.loads((COMPONENT_DIR / "strings.json").read_text(encoding="utf-8"))
+        fr = json.loads((COMPONENT_DIR / "translations" / "fr.json").read_text(encoding="utf-8"))
+        en = json.loads((COMPONENT_DIR / "translations" / "en.json").read_text(encoding="utf-8"))
+        for lang_data in (strings, fr, en):
+            self.assertEqual(list(lang_data["config"]["step"]["user"]["data"].keys()), ["api_key"])
 
         services = (COMPONENT_DIR / "services.yaml").read_text(encoding="utf-8")
         self.assertIn("set_daily_status:", services)
@@ -63,7 +71,7 @@ class WebhookAndScopeTest(unittest.TestCase):
                 for target in node.targets:
                     if isinstance(target, ast.Name) and target.id == "PLATFORMS":
                         platforms = ast.literal_eval(node.value)
-        self.assertEqual(platforms, ["select", "text"])
+        self.assertEqual(platforms, ["select", "text", "event"])
 
     def test_valid_primary_and_legacy_headers(self) -> None:
         secret = "super-secret"

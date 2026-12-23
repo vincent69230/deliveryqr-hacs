@@ -3,18 +3,18 @@
     "step": {
       "user": {
         "title": "DeliveryQR",
-        "description": "Paste your Home Assistant connection token generated in Account & Smart Home → Home Assistant. For real-time Scan and Parcel OK events, also fill in the webhook ID and HMAC secret.",
+        "description": "Paste the single Home Assistant key generated in your DeliveryQR account (Account & Smart Home → Home Assistant).",
         "data": {
-          "api_key": "Home Assistant connection token",
-          "base_url": "DeliveryQR service URL",
-          "webhook_id": "Webhook ID (optional, e.g. deliveryqr-home)",
-          "webhook_secret": "Webhook HMAC secret (optional)"
+          "api_key": "Home Assistant key"
         }
       }
     },
     "error": {
-      "invalid_auth": "Invalid or revoked connection token",
-      "cannot_connect": "Unable to connect"
+      "invalid_auth": "Invalid or disabled key",
+      "cannot_connect": "Unable to reach DeliveryQR"
+    },
+    "abort": {
+      "already_configured": "This DeliveryQR account is already connected"
     }
   }
 }

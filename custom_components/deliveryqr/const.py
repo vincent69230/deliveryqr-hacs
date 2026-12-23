@@ -8,7 +8,13 @@ CONF_WEBHOOK_ID = "webhook_id"
 CONF_WEBHOOK_SECRET = "webhook_secret"
 
 DEFAULT_BASE_URL = "https://test.delivery-qr.com"
-SCAN_INTERVAL_SECONDS = 30
+PROD_BASE_URLS = (
+    "https://app.delivery-qr.com",
+    "https://delivery-qr.com",
+)
+TEST_KEY_PREFIX = "dqr_test_"
+
+SCAN_INTERVAL_SECONDS = 15
 MAX_CONSIGNE_LENGTH = 200
 
 HEADER_EVENT = "X-DeliveryQR-Event"
