@@ -1,5 +1,5 @@
 <p align="left">
-  <img src="https://raw.githubusercontent.com/vincent69230/deliveryqr-hacs/main/custom_components/deliveryqr/brand/icon@2x.png" alt="Logo DeliveryQR" width="56" height="56" align="left" hspace="12">
+  <img src="https://raw.githubusercontent.com/vincent69230/deliveryqr-hacs/main/custom_components/deliveryqr/brand/icon@2x.png" alt="Logo DeliveryQR" width="56" height="56" align="left" hspace="6">
 </p>
 
 # DeliveryQR pour Home Assistant (HACS) — Tutoriel pas-à-pas
